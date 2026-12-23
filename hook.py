@@ -3,6 +3,8 @@ from plugins.compass.app.compass_svc import CompassService
 name = 'Compass'
 description = 'Use the compass to Navigate Caldera'
 address = '/plugin/compass/gui'
+# What Caldera can do with this plugin while the server runs
+live = ('on', 'off', 'reload')
 
 
 async def enable(services):
