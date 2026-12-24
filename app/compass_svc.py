@@ -1,10 +1,15 @@
 import json
+import logging
 import uuid
 
 from aiohttp import web
 from aiohttp_jinja2 import template
 
 from app.service.auth_svc import for_all_public_methods, check_authorization
+
+
+class LayerError(ValueError):
+    """The layer cannot be used. The text is the reason that the page shows."""
 
 
 @for_all_public_methods(check_authorization)
@@ -15,6 +20,7 @@ class CompassService:
         self.auth_svc = self.services.get('auth_svc')
         self.data_svc = self.services.get('data_svc')
         self.rest_svc = self.services.get('rest_svc')
+        self.log = logging.getLogger('compass_svc')
 
     @template('compass.html')
     async def splash(self, request):
@@ -104,18 +110,42 @@ class CompassService:
 
     @staticmethod
     async def _read_layer(request):
+        """
+        Read the layer from the file in the form of a request
+        :param request:
+        :return: the layer, a dictionary with a list of techniques
+        :raises LayerError: there is no layer in the request
+        """
+        if not request.content_type.startswith('multipart/'):
+            raise LayerError('Send the layer file in a form.')
         body = bytes()
-        reader = await request.multipart()
-        while True:
-            field = await reader.next()
-            if not field:
-                break
+        try:
+            reader = await request.multipart()
             while True:
-                chunk = await field.read_chunk()
-                if not chunk:
+                field = await reader.next()
+                if not field:
                     break
-                body += chunk
-        return json.loads(body)
+                while True:
+                    chunk = await field.read_chunk()
+                    if not chunk:
+                        break
+                    body += chunk
+        except ValueError as e:
+            raise LayerError('The form with the layer file is not complete.') from e
+        try:
+            layer = json.loads(body)
+        except UnicodeDecodeError as e:
+            raise LayerError('The layer file is not text in UTF-8.') from e
+        except (ValueError, RecursionError) as e:
+            raise LayerError('The layer file is not valid JSON.') from e
+        techniques = layer.get('techniques') if isinstance(layer, dict) else None
+        if not isinstance(techniques, list) or not all(isinstance(technique, dict) for technique in techniques):
+            raise LayerError('The layer file has no list of techniques.')
+        return layer
+
+    @staticmethod
+    def _refuse(reason):
+        return web.json_response(dict(error=reason), status=400)
 
     async def create_adversary_from_layer(self, request):
         """
@@ -126,8 +156,8 @@ class CompassService:
         """
         try:
             request_body = await self._read_layer(request)
-        except json.decoder.JSONDecodeError:
-            return web.HTTPBadRequest()
+        except LayerError as e:
+            return self._refuse(str(e))
         try:
             adversary_data = dict(id=str(uuid.uuid4()),
                                   name=request_body.get('name'),
@@ -139,6 +169,6 @@ class CompassService:
                 return web.json_response(dict(unmatched_techniques=sorted(unmatched_techniques, key=lambda x: x['tactic']),
                                               name=request_body.get('name'),
                                               description=request_body.get('description')))
-        except Exception as e:
-            print(e)
-            raise web.HTTPBadRequest()
+        except Exception:
+            self.log.exception('No adversary was created from a layer file')
+            return self._refuse('No adversary could be created from the layer file. The server log shows the reason.')

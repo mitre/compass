@@ -148,6 +148,10 @@
                 })
                     .then((response) => response.json())
                     .then((data) => {
+                        if (data.error) {
+                            toast(data.error, false);
+                            return;
+                        }
                         this.adversaryCreated = {
                             name: data.name,
                             response: data.description,

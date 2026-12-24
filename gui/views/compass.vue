@@ -2,6 +2,7 @@
 import { ref, onMounted, inject, reactive } from "vue";
 import { useAdversaryStore } from "@/stores/adversaryStore.js";
 import { storeToRefs } from "pinia";
+import { toast } from "bulma-toast";
 
 const $api = inject("$api");
 const selectedAdversaryID = ref("");
@@ -46,11 +47,11 @@ const generateLayer = async () => {
 };
 
 const uploadAdversaryLayer = async (e) => {
-  if (!e || !e.files || !e.files[0].name)
-    toast("Error loading layer file", false);
+  if (!e?.files?.length) return;
 
   let formData = new FormData();
   formData.append("file", e.files[0]);
+  e.value = ""; // else the browser says nothing when the same file is chosen again
   try {
     const res = await $api.post("/plugin/compass/adversary", formData);
     const data = res.data;
@@ -63,6 +64,15 @@ const uploadAdversaryLayer = async (e) => {
     );
     openModal.value = true;
   } catch (error) {
+    const reason = error.response?.data?.error || "The layer file could not be uploaded.";
+    toast({
+      message: document.createTextNode(reason),
+      type: "is-danger",
+      position: "bottom-right",
+      dismissible: true,
+      pauseOnHover: true,
+      duration: 10000,
+    });
     console.error(error);
   }
 };
