@@ -166,7 +166,7 @@ class CompassService:
             adversary_data['atomic_ordering'], unmatched_techniques = await self._build_adversary(adversary_techniques)
             adversary = await self.rest_svc.persist_adversary(dict(access=[self.rest_svc.Access.RED]), adversary_data)
             if adversary:
-                return web.json_response(dict(unmatched_techniques=sorted(unmatched_techniques, key=lambda x: x['tactic']),
+                return web.json_response(dict(unmatched_techniques=sorted(unmatched_techniques, key=lambda x: x['tactic'] or ''),
                                               name=request_body.get('name'),
                                               description=request_body.get('description')))
         except Exception:

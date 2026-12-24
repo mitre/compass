@@ -25,6 +25,7 @@ from plugins.compass import hook  # noqa: E402
 ROOT = Path(__file__).resolve().parents[3]
 UPLOAD = '/plugin/compass/adversary'
 NAME = 'Zoé'
+WITHOUT_TACTIC = dict(techniqueID='T3', score=1)
 KNOWN, UNKNOWN = dict(techniqueID='T1', tactic='discovery', score=1), dict(techniqueID='T2', tactic='impact', score=1)
 
 READABLE = ['utf-8', 'utf-8-sig', 'utf-16', 'utf-32']
@@ -109,3 +110,10 @@ class TestLayerUpload:
     ], ids=['no body', 'no form', 'no boundary', 'half a form'])
     async def test_request_without_a_whole_form(self, client, request_body):
         assert 'form' in await _refusal(client, **request_body)
+
+    async def test_unmatched_techniques_without_a_tactic(self, client):
+        content = json.dumps(_layer(KNOWN, UNKNOWN, WITHOUT_TACTIC)).encode()
+        async with client.post(UPLOAD, data=_form(content)) as answer:
+            assert answer.status == 200, await answer.text()
+            unmatched = (await answer.json())['unmatched_techniques']
+        assert [item['technique_id'] for item in unmatched] == [WITHOUT_TACTIC['techniqueID'], UNKNOWN['techniqueID']]
