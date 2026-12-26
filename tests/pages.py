@@ -18,10 +18,10 @@ SHORT = {'for': 'loop', 'if': 'if', 'text': 'text', 'on:': '@', 'slot': '.'}
 # Stands in for the browser and the server. Chooses a file in each file field of the page, then fills in the template as Vue does.
 RUN = r"""
 const { script, tree, answer, stored } = JSON.parse(require('fs').readFileSync(0, 'utf8'));
-const ref = (value) => ({ isRef: true, value }), missing = [], filled = {};
+const ref = (value) => ({ isRef: true, value }), missing = [], filled = {}, asked = [];
 const known = {
   ref, reactive: (value) => value, toast: (message) => missing.push(message),
-  inject: () => ({ post: async () => ({ data: answer }) }),
+  inject: () => ({ post: async (address) => { asked.push(address); return { data: answer }; } }),
   storeToRefs: (store) => Object.fromEntries(Object.entries(store).map(([name, value]) => [name, ref(value)])),
 };
 const names = [...script.matchAll(/^(?:async )?(?:const|let|function) (?:(\w+)|{([^}]*)})/gm)].map(([, name, some]) => name ?? some).join();
@@ -67,7 +67,7 @@ const all = (node) => (node.tag ? [node, ...node.children.flatMap(all)] : []);
   await new Promise((done) => setTimeout(done));
   const loops = all(tree).map(({ attributes }) => attributes.loop).filter((loop) => loop);
   const [result] = fill(tree, state);
-  console.log(JSON.stringify({ tree: result, missing, loops, empty: loops.filter((loop) => !filled[loop]) }));
+  console.log(JSON.stringify({ tree: result, asked, missing, loops, empty: loops.filter((loop) => !filled[loop]) }));
 })();
 """
 
@@ -100,7 +100,8 @@ def _read_pug(text):
 
 
 def fill_page(page, answer, adversaries):
-    """What a page shows after a layer file was chosen: its tables, the code in it that has no value, its loops and those without an entry."""
+    """What a page shows after a layer file was chosen: its tables, the code in it that has no value, its loops and those without an entry.
+    And the addresses that it asked."""
     text = (PLUGIN / page).read_text(encoding='utf-8')
     done = subprocess.run(['node', '-e', RUN], capture_output=True, text=True, timeout=60, input=json.dumps(dict(
         script=re.search(r'<script setup>(.*?)</script>', text, re.DOTALL)[1], tree=_read_pug(PUG.search(text)[1]), answer=answer, stored=dict(adversaries=adversaries))))

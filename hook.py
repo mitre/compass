@@ -10,5 +10,5 @@ live = ('on', 'off', 'reload')
 async def enable(services):
     app = services.get('app_svc').application
     compass_svc = CompassService(services)
-    app.router.add_route('POST', '/plugin/compass/layer', compass_svc.generate_layer)
-    app.router.add_route('POST', '/plugin/compass/adversary', compass_svc.create_adversary_from_layer)
+    app.router.add_route('POST', '/api/v2/plugins/compass/layer', compass_svc.generate_layer)
+    app.router.add_route('POST', '/api/v2/plugins/compass/adversary', compass_svc.create_adversary_from_layer)

@@ -39,7 +39,7 @@ const generateLayer = async () => {
       }
     : { index: "all" };
   try {
-    const res = await $api.post("/plugin/compass/layer", payload);
+    const res = await $api.post("/api/v2/plugins/compass/layer", payload);
     downloadObjectAsJson(res.data);
   } catch (err) {
     console.error(err);
@@ -53,7 +53,7 @@ const uploadAdversaryLayer = async (e) => {
   formData.append("file", e.files[0]);
   e.value = ""; // else the browser says nothing when the same file is chosen again
   try {
-    const res = await $api.post("/plugin/compass/adversary", formData);
+    const res = await $api.post("/api/v2/plugins/compass/adversary", formData);
     const data = res.data;
     adversaryCreated.name = data.name;
     adversaryCreated.response = data.description;
