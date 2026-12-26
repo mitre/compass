@@ -21,6 +21,7 @@ from app.service.rest_svc import RestService  # noqa: E402
 from app.utility.base_service import BaseService  # noqa: E402
 from app.utility.base_world import BaseWorld  # noqa: E402
 from plugins.compass import hook  # noqa: E402
+from plugins.compass.tests.pages import PAGES, fill_page, needs_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 UPLOAD = '/plugin/compass/adversary'
@@ -117,3 +118,31 @@ class TestLayerUpload:
             assert answer.status == 200, await answer.text()
             unmatched = (await answer.json())['unmatched_techniques']
         assert [item['technique_id'] for item in unmatched] == [WITHOUT_TACTIC['techniqueID'], UNKNOWN['techniqueID']]
+
+
+@needs_node
+@pytest.mark.parametrize('page', PAGES)
+class TestPages:
+    """The real answer of the server, put into the pages."""
+
+    @staticmethod
+    async def _upload(client, page):
+        content = json.dumps(_layer(KNOWN, UNKNOWN, dict(UNKNOWN, techniqueID='T4', tactic='collection'))).encode()
+        async with client.post(UPLOAD, data=_form(content)) as answer:
+            return fill_page(page, await answer.json(), [adversary.display for adversary in _stored()[0]])
+
+    async def test_techniques_without_an_ability_are_shown(self, client, page):
+        [table] = (await self._upload(client, page))['tables']
+        assert table[0] == ['Tactic', 'Technique ID']
+        assert sorted(table[1:]) == [['collection', 'T4'], ['impact', 'T2']]
+
+    async def test_all_that_is_repeated_has_a_value(self, client, page):
+        """Finds the loops of the page itself. Each gets an entry, each name in it has a value there, and each row of a table fits its head."""
+        shown = await self._upload(client, page)
+        assert shown['loops']
+        assert (shown['empty'], shown['missing']) == ([], [])
+        assert [row for table in shown['tables'] for row in table if len(row) != len(table[0]) or row[0] == 'no row'] == []
+
+
+def test_pages_are_found():
+    assert len(PAGES) >= 2

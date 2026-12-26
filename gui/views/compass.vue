@@ -131,8 +131,7 @@ template(v-if="openModal")
                 th#missing-abilities-technique.has-text-grey Technique ID
             tbody#missing-abilities-body
               // Pug iteration for unmatched techniques
-              template(v-for="(index, item) in adversaryCreated.unmatched_techniques", :key="index")
-                tr
+              tr(v-for="(item, index) in adversaryCreated.unmatched_techniques", :key="index")
                 td {{item.tactic}}
                 td {{item.technique_id}}
           p.has-text-centered An adversary is only as good as its abilities. APT layers will cover the same tactics and techniques. Procedures that accurately represent an APT only come from proper curation of an adversary.
