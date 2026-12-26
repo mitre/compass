@@ -29,3 +29,14 @@ async def test_layer_has_the_techniques(core, team, request_body, name, techniqu
     assert status == 200, layer
     assert layer['name'] == name
     assert [(entry['techniqueID'], entry['tactic'], entry['score']) for entry in layer['techniques']] == [(technique, 'discovery', 1) for technique in techniques]
+
+
+@pytest.mark.parametrize('content, reason', [
+    *((content, 'JSON') for content in (b'', b'text', b'{', b'\xff', b'[' * 100000)),
+    *((content, 'all') for content in (b'{}', b'[]', b'1', b'null', b'{"index": "abilities"}', b'{"index": ["all"]}', b'{"index": null}')),
+    *((b'{"index": "adversary"%s}' % more, 'adversary') for more in (b'', b', "adversary_id": "nobody has this"', b', "adversary_id": ["one"]', b', "adversary_id": null')),
+], ids=lambda value: str(value)[:60])
+async def test_wrong_request_is_refused_with_a_reason(core, content, reason):
+    status, answer = await core.ask('POST', LAYER, data=content)
+    assert (status, list(answer)) == (400, ['error']), answer
+    assert reason in answer['error']

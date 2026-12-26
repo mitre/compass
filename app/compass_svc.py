@@ -8,7 +8,7 @@ from app.service.auth_svc import for_all_public_methods, check_authorization
 
 
 class LayerError(ValueError):
-    """The layer cannot be used. The text is the reason that the page shows."""
+    """The layer cannot be used, or none can be made. The text is the reason in the answer."""
 
 
 @for_all_public_methods(check_authorization)
@@ -48,17 +48,22 @@ class CompassService:
         return 'All-Abilities', 'full set of techniques available', [ability.display for ability in await self.services.get('data_svc').locate('abilities')]
 
     async def _get_adversary_abilities(self, request_body):
-        adversary = (await self.rest_svc.display_objects(object_name='adversaries', data=dict(adversary_id=request_body.get('adversary_id'))))[0]
+        adversaries = await self.rest_svc.display_objects(object_name='adversaries', data=dict(adversary_id=request_body.get('adversary_id')))
+        if not adversaries:
+            raise LayerError('There is no adversary with this adversary_id.')
+        adversary = adversaries[0]
         return adversary['name'], adversary['description'], adversary['atomic_ordering']
 
     async def generate_layer(self, request):
-        request_body = json.loads(await request.read())
-
         ability_functions = dict(
             adversary=lambda d: self._get_adversary_abilities(d),
             all=lambda d: self._get_all_abilities()
         )
-        display_name, description, abilities = await ability_functions[request_body['index']](request_body)
+        try:
+            request_body = await self._read_choice(request, [*ability_functions])
+            display_name, description, abilities = await ability_functions[request_body['index']](request_body)
+        except LayerError as e:
+            return self._refuse(str(e))
 
         layer = self._get_layer_boilerplate(name=display_name, description=description)
         for ability in abilities:
@@ -74,6 +79,23 @@ class CompassService:
             layer['techniques'].append(technique)
 
         return web.json_response(layer)
+
+    @staticmethod
+    async def _read_choice(request, choices):
+        """
+        Read from the JSON of a request what the layer is made of
+        :param request:
+        :param choices: the values that index can have
+        :return: the request, a dictionary with one of the choices as its index
+        :raises LayerError: there is no such choice in the request
+        """
+        try:
+            choice = json.loads(await request.read())
+        except (ValueError, RecursionError) as e:
+            raise LayerError('The request is not valid JSON.') from e
+        if not isinstance(choice, dict) or choice.get('index') not in choices:
+            raise LayerError('The request needs an index, one of: %s.' % ', '.join(choices))
+        return choice
 
     @staticmethod
     def _extract_techniques(request_body):
