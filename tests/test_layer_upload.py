@@ -137,7 +137,10 @@ class TestPages:
         assert sorted(table[1:]) == [['collection', 'T4'], ['impact', 'T2']]
 
     async def test_all_that_is_repeated_has_a_value(self, client, page):
-        """Finds the loops of the page itself. Each gets an entry, each name in it has a value there, and each row of a table fits its head."""
+        """Finds the loops of the page itself. Each gets an entry, all that is shown of it has a value, and each row of a table fits its head.
+
+        What runs only on a click or another event is not read.
+        """
         shown = await self._upload(client, page)
         assert shown['loops']
         assert (shown['empty'], shown['missing']) == ([], [])

@@ -14,7 +14,8 @@ PAGES = [str(file.relative_to(PLUGIN)) for part in ('gui', 'templates') for file
 PUG = re.compile(r'<template lang="pug">\n(.*)\n</template>', re.DOTALL)
 PUG_LINE = re.compile(r'( *)(?:\|(?P<text>.*)|(?P<tag>\w[\w-]*)?(?:[#.][\w-]+)*(?:\((?P<attributes>(?:[^()"]|"[^"]*")*)\))?(?: (?P<words>.*))?)')
 ATTRIBUTE = re.compile(r'([:@\w.-]+)(?:="([^"]*)")?')
-SHORT = {'for': 'loop', 'bind:': ':', 'on:': '@'}  # v-text and x-text are both read as "text", a label keeps its "for"
+# What v- (Vue) and x- (Alpine) stand for: ":" has a value, "@" runs later and is not read here, "." has neither. All others have a value.
+SHORT = {'for': 'loop', 'if': 'if', 'text': 'text', 'data': 'names', 'on:': '@', 'init': '@', 'effect': '@', 'ref': '.', 'slot': '.', 'transition': '.'}
 NO_END = ('br', 'hr', 'img', 'input', 'link', 'meta')
 
 # Stands in for the browser and the server. Chooses a file in each file field of the page, then fills in the template as Vue or Alpine does.
@@ -57,8 +58,9 @@ const fill = (node, scope) => {
     const inside = (value, index) => Object.assign(Object.create(scope), { [entry]: value }, place && { [place]: index });
     return entries.flatMap((value, index) => fill({ ...node, attributes: rest }, inside(value, index)));
   }
+  if ('names' in rest && rest.names !== script.start) scope = Object.assign(Object.create(scope), read(rest.names, scope));
   if ('if' in rest && !read(rest.if, scope)) return [];
-  for (const [name, code] of Object.entries(rest)) if (name[0] === ':') read(code, scope);
+  for (const [name, code] of Object.entries(rest)) if (name[0] === ':' && code) read(code, scope);
   const some = node.tag === 'template' && !isVue ? node.children.filter((child) => child.tag).slice(0, 1) : node.children;  // Alpine takes one element
   const children = 'text' in rest ? [words(read(rest.text, scope))] : some.flatMap((child) => fill(child, scope));
   return node.tag === 'template' ? children : [{ tag: node.tag, children }];
@@ -80,7 +82,8 @@ needs_node = pytest.mark.skipif(not shutil.which('node'), reason='needs node')
 
 
 def _attributes(letter, pairs):
-    return {re.sub(f'^{letter}-(for$|bind:|on:)?', lambda found: SHORT.get(found[1], ''), name): value or '' for name, value in pairs}
+    known = '|'.join(name if name.endswith(':') else name + r'\b' for name in SHORT)
+    return {re.sub(f'^{letter}-(?:bind:|({known}))?', lambda found: SHORT.get(found[1], ':'), name): value or '' for name, value in pairs}
 
 
 def _read_pug(text):
