@@ -148,4 +148,4 @@ class TestPages:
 
 
 def test_pages_are_found():
-    assert len(PAGES) >= 2
+    assert len(PAGES) >= 1

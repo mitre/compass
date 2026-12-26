@@ -3,7 +3,6 @@ import logging
 import uuid
 
 from aiohttp import web
-from aiohttp_jinja2 import template
 
 from app.service.auth_svc import for_all_public_methods, check_authorization
 
@@ -21,11 +20,6 @@ class CompassService:
         self.data_svc = self.services.get('data_svc')
         self.rest_svc = self.services.get('rest_svc')
         self.log = logging.getLogger('compass_svc')
-
-    @template('compass.html')
-    async def splash(self, request):
-        adversaries = [a.display for a in await self.data_svc.locate('adversaries')]
-        return dict(adversaries=sorted(adversaries, key=lambda a: a['name']))
 
     @staticmethod
     def _get_layer_boilerplate(name, description):
