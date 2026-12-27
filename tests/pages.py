@@ -15,15 +15,18 @@ ATTRIBUTE = re.compile(r'([:@\w.-]+)(?:="([^"]*)")?')
 # What v- stands for: ":" has a value, "@" runs later and is not read here, "." has neither. All others have a value.
 SHORT = {'for': 'loop', 'if': 'if', 'text': 'text', 'on:': '@', 'slot': '.'}
 
-# Stands in for the browser and the server. Chooses a file in each file field of the page, then fills in the template as Vue does.
+# Stands in for the browser and the server. Clicks on a button of the page, or without one chooses a file in each file field, then fills in the template as Vue does.
 RUN = r"""
-const { script, tree, answer, stored } = JSON.parse(require('fs').readFileSync(0, 'utf8'));
-const ref = (value) => ({ isRef: true, value }), missing = [], filled = {}, asked = [];
+const { script, tree, answer, stored, button, chosen } = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const ref = (value) => ({ isRef: true, value }), missing = [], filled = {}, asked = [], sent = [], saved = [];
 const known = {
   ref, reactive: (value) => value, toast: (message) => missing.push(message),
-  inject: () => ({ post: async (address) => { asked.push(address); return { data: answer }; } }),
+  inject: () => ({ post: async (address, body) => { asked.push(address); sent.push(body); return { data: answer }; } }),
   storeToRefs: (store) => Object.fromEntries(Object.entries(store).map(([name, value]) => [name, ref(value)])),
 };
+// A link that saves a file has it in its address
+const link = () => { const its = {}; return { setAttribute: (name, value) => { its[name] = value; }, click: () => saved.push(its), remove: () => {} }; };
+globalThis.document = { createElement: link, body: { appendChild: () => {} } };
 const names = [...script.matchAll(/^(?:async )?(?:const|let|function) (?:(\w+)|{([^}]*)})/gm)].map(([, name, some]) => name ?? some).join();
 const code = script.replace(/^import\s*{([^}]*)}\s*from.*$/gm, 'const {$1} = known;');
 const page = new Function('known', `${code}; return {${names}};`)(new Proxy(known, { get: (all, name) => all[name] ?? (() => stored) }));
@@ -61,13 +64,15 @@ const fill = (node, scope) => {
 const all = (node) => (node.tag ? [node, ...node.children.flatMap(all)] : []);
 (async () => {
   const $event = { target: { files: [{ name: 'layer.json' }] } };
-  for (const { attributes } of all(tree)) {
-    if (attributes.type === 'file' && attributes['@change']) ask(attributes['@change'], Object.assign(Object.create(state), { $event }));
+  Object.assign(state, chosen);
+  for (const { tag, attributes } of all(tree)) {
+    if (button && tag === 'button' && attributes['@click'] === button) ask(button, state)($event);
+    if (!button && attributes.type === 'file' && attributes['@change']) ask(attributes['@change'], Object.assign(Object.create(state), { $event }));
   }
   await new Promise((done) => setTimeout(done));
   const loops = all(tree).map(({ attributes }) => attributes.loop).filter((loop) => loop);
   const [result] = fill(tree, state);
-  console.log(JSON.stringify({ tree: result, asked, missing, loops, empty: loops.filter((loop) => !filled[loop]) }));
+  console.log(JSON.stringify({ tree: result, asked, sent, saved, missing, loops, empty: loops.filter((loop) => !filled[loop]) }));
 })();
 """
 
@@ -99,12 +104,14 @@ def _read_pug(text):
     return tree
 
 
-def fill_page(page, answer, adversaries):
-    """What a page shows after a layer file was chosen: its tables, the code in it that has no value, its loops and those without an entry.
-    And the addresses that it asked."""
+def fill_page(page, answer, adversaries, button=None, chosen=None):
+    """What a page shows after a layer file was chosen, or a click on the button that calls this function: its tables, the code in it that has
+    no value, its loops and those without an entry. And the addresses that it asked, what it sent and the links that it made to save a file.
+    What the user has chosen before is a dictionary with names of the page."""
     text = (PLUGIN / page).read_text(encoding='utf-8')
     done = subprocess.run(['node', '-e', RUN], capture_output=True, text=True, timeout=60, input=json.dumps(dict(
-        script=re.search(r'<script setup>(.*?)</script>', text, re.DOTALL)[1], tree=_read_pug(PUG.search(text)[1]), answer=answer, stored=dict(adversaries=adversaries))))
+        script=re.search(r'<script setup>(.*?)</script>', text, re.DOTALL)[1], tree=_read_pug(PUG.search(text)[1]), answer=answer, stored=dict(adversaries=adversaries),
+        button=button, chosen=chosen)))
     assert done.stderr == '', done.stderr
     shown = json.loads(done.stdout)
     return dict(shown, tables=[_read_table(node) for node in _all(shown.pop('tree')) if node['tag'] == 'table'])

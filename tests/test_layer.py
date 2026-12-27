@@ -1,10 +1,14 @@
-"""A layer has the techniques of an adversary or of all abilities, for every user."""
+"""A layer has the techniques of an adversary or of all abilities, for every user. The page saves it as a file."""
+import json
+from urllib.parse import unquote
+
 import pytest
 
 pytest.importorskip('app.objects.c_ability', reason='needs Caldera around the plugin')
 
 from app.objects.c_ability import Ability  # noqa: E402
 from app.objects.c_adversary import Adversary  # noqa: E402
+from plugins.compass.tests.pages import PAGES, fill_page, needs_node  # noqa: E402
 
 LAYER = '/api/v2/plugins/compass/layer'
 TECHNIQUES = {'a1': 'T1', 'a2': 'T2'}
@@ -40,3 +44,14 @@ async def test_wrong_request_is_refused_with_a_reason(core, content, reason):
     status, answer = await core.ask('POST', LAYER, data=content)
     assert (status, list(answer)) == (400, ['error']), answer
     assert reason in answer['error']
+
+
+@needs_node
+@pytest.mark.parametrize('page', PAGES)
+@pytest.mark.parametrize('adversary_id, request_body', [('', dict(index='all')), ('one', dict(index='adversary', adversary_id='one'))], ids=['all', 'adversary'])
+async def test_page_saves_the_layer_of_what_is_chosen(core, page, adversary_id, request_body):
+    _, layer = await core.ask('POST', LAYER, json=request_body)
+    shown = fill_page(page, layer, [], button='generateLayer', chosen=dict(selectedAdversaryID=adversary_id))
+    assert (shown['asked'], shown['sent']) == ([LAYER], [request_body])
+    file, = shown['saved']
+    assert json.loads(unquote(file['href'].partition(',')[2])) == layer and file['download'].endswith('.json')
