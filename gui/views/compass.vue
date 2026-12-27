@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, inject, reactive } from "vue";
+import { ref, onBeforeUnmount, onMounted, inject, reactive } from "vue";
 import { useAdversaryStore } from "@/stores/adversaryStore.js";
 import { storeToRefs } from "pinia";
 import { toast } from "bulma-toast";
@@ -18,10 +18,18 @@ const adversaryCreated = reactive({
 });
 const adversaryStore = useAdversaryStore();
 
-const { adversaries } = storeToRefs(adversaryStore);
-onMounted(async () => {
-  await adversaryStore.getAdversaries($api);
-});
+const { adversaries, adversariesError } = storeToRefs(adversaryStore);
+let isLeft = false;
+
+// The server may only be starting: without the list the page asks again every five seconds. Magma says the first time that it failed
+async function readAdversaries(isAgain = false) {
+  if (isLeft) return;
+  await adversaryStore.getAdversaries($api, { isSilent: isAgain });
+  if (adversariesError.value) setTimeout(() => readAdversaries(true), 5000);
+}
+
+onMounted(() => readAdversaries());
+onBeforeUnmount(() => { isLeft = true; });
 
 function downloadObjectAsJson(data) {
   let exportName = "layer";
