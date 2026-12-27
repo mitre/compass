@@ -108,7 +108,7 @@ p
   | Create an adversary in the matrix, then upload the layer file to generate an adversary to use in an operation
 hr
 .content
-  .is-flex.is-flex-direction-row.mb-4
+  .is-flex.is-flex-direction-row.is-flex-wrap-wrap.mb-4
     .is-flex.is-flex-direction-column
       label.pb-2.is-size-6(for="layer-selection-adversary") Generate Layer
       .is-flex.is-flex-direction-row
@@ -121,14 +121,16 @@ hr
           .control
             label(for="generateLayer")
               button#generateLayer.button.is-primary.is-small(type="button", @click="generateLayer", :disabled="isGenerating")
-                i.pr-1.fas.fa-download
+                span.icon
+                  font-awesome-icon(icon="fas fa-download")
                 span.has-tooltip-multiline.has-tooltip-bottom(v-tooltip="'In the Navigator, select Open Existing Layer -> Upload from local -> and upload the generated layer file.'") Generate Layer
     .is-flex.is-flex-direction-column.ml-6
       label.pb-2.is-size-6 Generate Adversary
       .is-flex.is-flex-direction-row
         input#generateAdversary(ref="layerFile", type="file", @change="uploadAdversaryLayer($event.target)", hidden)
         button.button.is-primary.is-small(type="button", @click="layerFile.click()")
-          i.pr-1.fas.fa-upload
+          span.icon
+            font-awesome-icon(icon="fas fa-upload")
           span.has-tooltip-multiline.has-tooltip-bottom(v-tooltip="'Select techniques in the ATT&CK matrix below -> download the layer as json -> then upload the Adversary layer file here. You can now use the Adversary profile in Caldera, under the name given the layer file.'")
             | Create Operation
 div
@@ -139,9 +141,9 @@ template(v-if="openModal")
     .modal-card(ref="card" role="dialog" aria-modal="true" aria-label="Adversary Created")
       header.modal-card-head
         p.modal-card-title Adversary Created
-        h3() {{ adversaryCreated.name}}
-        h3(x-text="adversaryCreated.response") {{adversaryCreated.response}}
       section.modal-card-body
+        h3 {{ adversaryCreated.name }}
+        p.mb-4 {{ adversaryCreated.response }}
         div
           table.table.is-striped
             thead
@@ -168,7 +170,12 @@ template(v-if="openModal")
   width: 100%;
   border-radius: 5px;
   overflow: auto;
-  height: 900px;
+  height: var(--size-frame);
   border: 2px solid #666666;
+}
+
+/* A name can be long, without a space */
+.modal-card-body :is(h3, p) {
+  overflow-wrap: anywhere;
 }
 </style>
