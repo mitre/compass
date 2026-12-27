@@ -3,10 +3,13 @@ import { ref, onMounted, inject, reactive } from "vue";
 import { useAdversaryStore } from "@/stores/adversaryStore.js";
 import { storeToRefs } from "pinia";
 import { toast } from "bulma-toast";
+import { useDialog } from "@/utils/dialog";
 
 const $api = inject("$api");
 const selectedAdversaryID = ref("");
 const openModal = ref(false);
+const card = ref(null);
+useDialog(card, () => openModal.value, () => { openModal.value = false; });
 const layerFile = ref(null);
 const adversaryCreated = reactive({
   name: "",
@@ -125,7 +128,7 @@ div
 template(v-if="openModal")
   .modal.is-active
     .modal-background(@click="openModal = false")
-    .modal-card
+    .modal-card(ref="card" role="dialog" aria-modal="true" aria-label="Adversary Created")
       header.modal-card-head
         p.modal-card-title Adversary Created
         h3() {{ adversaryCreated.name}}
