@@ -174,8 +174,8 @@ template(v-if="openModal")
   border: 2px solid #666666;
 }
 
-/* A name can be long, without a space */
-.modal-card-body :is(h3, p) {
+/* A name can be long, without a space. The id of a technique keeps its room beside it. */
+.modal-card-body :is(h3, p, td:first-child) {
   overflow-wrap: anywhere;
 }
 </style>
