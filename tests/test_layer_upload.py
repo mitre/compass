@@ -93,6 +93,17 @@ class TestLayerUpload:
         assert status == 200, answer
         assert [item['technique_id'] for item in answer['unmatched_techniques']] == [WITHOUT_TACTIC['techniqueID'], UNKNOWN['techniqueID']]
 
+    async def test_unmatched_techniques_have_one_order(self, core):
+        """By tactic, then by technique, also when a layer leaves one of them out."""
+        techniques = [{**names, 'score': 1} for names in (
+            dict(techniqueID='T9', tactic='impact'), dict(techniqueID='T5', tactic='impact'), dict(tactic='impact'), dict(techniqueID='T7'),
+            dict(techniqueID='T6', tactic=None), dict(techniqueID='T8', tactic='collection'))]
+        for order in (techniques, techniques[::-1]):
+            status, answer = await core.ask('POST', UPLOAD, data=_form(json.dumps(_layer(*order)).encode()))
+            assert status == 200, answer
+            assert [(item['tactic'], item['technique_id']) for item in answer['unmatched_techniques']] == [
+                (None, 'T6'), (None, 'T7'), ('collection', 'T8'), ('impact', None), ('impact', 'T5'), ('impact', 'T9')]
+
 
 @needs_node
 @pytest.mark.parametrize('page', PAGES)
