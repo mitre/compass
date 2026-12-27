@@ -66,7 +66,7 @@ class TestLayerUpload:
         assert await core.ask('POST', UPLOAD, data=_form(content)) == (200, dict(name=NAME, description='a layer', unmatched_techniques=[
             dict(technique_id=UNKNOWN['techniqueID'], tactic=UNKNOWN['tactic'])]))
         [adversary], files = _stored(core)
-        assert (adversary.name, len(files)) == (NAME, 1)
+        assert (adversary.name, adversary.access, len(files)) == (NAME, adversary.Access.RED, 1)
 
     @pytest.mark.parametrize('content', NO_TEXT.values(), ids=NO_TEXT)
     async def test_file_that_is_no_text(self, core, content):
