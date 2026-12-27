@@ -104,7 +104,7 @@ class TestPages:
         content = json.dumps(_layer(KNOWN, UNKNOWN, dict(UNKNOWN, techniqueID='T4', tactic='collection'))).encode()
         _, answer = await core.ask('POST', UPLOAD, data=_form(content))
         shown = fill_page(page, answer, [adversary.display for adversary in _stored(core)[0]])
-        assert shown['asked'] == [UPLOAD]
+        assert (shown['asked'], shown['told']) == ([UPLOAD], [])
         return shown
 
     async def test_techniques_without_an_ability_are_shown(self, core, page):

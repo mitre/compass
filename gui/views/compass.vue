@@ -7,6 +7,7 @@ import { toast } from "bulma-toast";
 const $api = inject("$api");
 const selectedAdversaryID = ref("");
 const openModal = ref(false);
+const layerFile = ref(null);
 const adversaryCreated = reactive({
   name: "",
   response: "",
@@ -31,7 +32,22 @@ function downloadObjectAsJson(data) {
   downloadAnchorNode.click();
   downloadAnchorNode.remove();
 }
+function showFailure(error, text) {
+  toast({
+    message: document.createTextNode(error.response?.data?.error || text),
+    type: "is-danger",
+    position: "bottom-right",
+    dismissible: true,
+    pauseOnHover: true,
+    duration: 10000,
+  });
+  console.error(error);
+}
+
+const isGenerating = ref(false);
 const generateLayer = async () => {
+  if (isGenerating.value) return;
+  isGenerating.value = true;
   const payload = selectedAdversaryID.value
     ? {
         index: "adversary",
@@ -41,8 +57,10 @@ const generateLayer = async () => {
   try {
     const res = await $api.post("/api/v2/plugins/compass/layer", payload);
     downloadObjectAsJson(res.data);
-  } catch (err) {
-    console.error(err);
+  } catch (error) {
+    showFailure(error, "The layer file could not be made.");
+  } finally {
+    isGenerating.value = false;
   }
 };
 
@@ -64,16 +82,7 @@ const uploadAdversaryLayer = async (e) => {
     );
     openModal.value = true;
   } catch (error) {
-    const reason = error.response?.data?.error || "The layer file could not be uploaded.";
-    toast({
-      message: document.createTextNode(reason),
-      type: "is-danger",
-      position: "bottom-right",
-      dismissible: true,
-      pauseOnHover: true,
-      duration: 10000,
-    });
-    console.error(error);
+    showFailure(error, "The layer file could not be uploaded.");
   }
 };
 </script>
@@ -100,18 +109,17 @@ hr
                 option(v-for="adv in adversaries", :value="adv.adversary_id") {{ adv.name }}
           .control
             label(for="generateLayer")
-              button#generateLayer.button.is-primary.is-small(type="button", @click="generateLayer")
+              button#generateLayer.button.is-primary.is-small(type="button", @click="generateLayer", :disabled="isGenerating")
                 i.pr-1.fas.fa-download
                 span.has-tooltip-multiline.has-tooltip-bottom(v-tooltip="'In the Navigator, select Open Existing Layer -> Upload from local -> and upload the generated layer file.'") Generate Layer
     .is-flex.is-flex-direction-column.ml-6
       label.pb-2.is-size-6 Generate Adversary
       .is-flex.is-flex-direction-row
-        input#generateAdversary(type="file", @change="uploadAdversaryLayer($event.target)", hidden)
-        button.button.is-primary.is-small(for="generateAdversary")
+        input#generateAdversary(ref="layerFile", type="file", @change="uploadAdversaryLayer($event.target)", hidden)
+        button.button.is-primary.is-small(type="button", @click="layerFile.click()")
           i.pr-1.fas.fa-upload
           span.has-tooltip-multiline.has-tooltip-bottom(v-tooltip="'Select techniques in the ATT&CK matrix below -> download the layer as json -> then upload the Adversary layer file here. You can now use the Adversary profile in Caldera, under the name given the layer file.'")
-            label(for="generateAdversary") Create Operation
-        input#adversaryLayerInput(type="file", hidden)
+            | Create Operation
 div
   iframe.frame(src="https://mitre-attack.github.io/attack-navigator/enterprise/")
 template(v-if="openModal")

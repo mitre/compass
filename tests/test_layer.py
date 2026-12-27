@@ -8,7 +8,7 @@ pytest.importorskip('app.objects.c_ability', reason='needs Caldera around the pl
 
 from app.objects.c_ability import Ability  # noqa: E402
 from app.objects.c_adversary import Adversary  # noqa: E402
-from plugins.compass.tests.pages import PAGES, fill_page, needs_node  # noqa: E402
+from plugins.compass.tests.pages import PAGES, PLUGIN, fill_page, find_buttons, needs_node  # noqa: E402
 
 LAYER = '/api/v2/plugins/compass/layer'
 TECHNIQUES = {'a1': 'T1', 'a2': 'T2'}
@@ -55,3 +55,32 @@ async def test_page_saves_the_layer_of_what_is_chosen(core, page, adversary_id, 
     assert (shown['asked'], shown['sent']) == ([LAYER], [request_body])
     file, = shown['saved']
     assert json.loads(unquote(file['href'].partition(',')[2])) == layer and file['download'].endswith('.json')
+
+
+@needs_node
+@pytest.mark.parametrize('page', PAGES)
+def test_each_button_does_something(page):
+    """Presses every button, also those of a window: it asks the server, opens a field or changes what the page shows."""
+    buttons = find_buttons(page)
+    assert len(buttons) >= 3 and None not in buttons
+    pressed = {button: fill_page(page, {}, [], button=button, chosen=dict(openModal=True)) for button in buttons}
+    assert [button for button, shown in pressed.items() if not (shown['asked'] or shown['opened'] or shown['isChanged'])] == []
+    assert [shown['opened'] for shown in pressed.values() if shown['opened']] == [['file']], 'one button opens the choice of the layer file'
+
+
+@needs_node
+@pytest.mark.parametrize('page', PAGES)
+@pytest.mark.parametrize('button', ['generateLayer', None], ids=['layer', 'upload'])
+def test_page_gives_the_reason_of_a_refusal(page, button):
+    assert fill_page(page, {}, [], button=button, refusal=dict(error='The reason.'))['told'] == ['The reason.']
+    text, = fill_page(page, {}, [], button=button, refusal={})['told']
+    assert text.startswith('The layer file could not be ')
+
+
+@needs_node
+@pytest.mark.parametrize('page', PAGES)
+@pytest.mark.parametrize('refusal', [None, {}], ids=['answer', 'refusal'])
+def test_two_quick_presses_ask_for_one_layer(page, refusal):
+    """The next press after the answer asks again. While the page waits for it, the button is off."""
+    assert fill_page(page, {}, [], button='generateLayer', clicks=[2, 1], refusal=refusal)['asked'] == [LAYER] * 2
+    assert '@click="generateLayer", :disabled="isGenerating"' in (PLUGIN / page).read_text(encoding='utf-8')
