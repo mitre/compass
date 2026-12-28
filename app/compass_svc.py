@@ -13,8 +13,13 @@ class LayerError(ValueError):
 
 @for_all_public_methods(check_authorization)
 class CompassService:
+    """The routes of the Compass page: a layer for the ATT&CK Navigator from abilities, and an adversary from a layer file. The decorator checks the login."""
 
     def __init__(self, services):
+        """Keep the services that the routes need.
+
+        :param services: services of Caldera by name; auth_svc, data_svc and rest_svc are used
+        """
         self.services = services
         self.auth_svc = self.services.get('auth_svc')
         self.data_svc = self.services.get('data_svc')
@@ -45,12 +50,20 @@ class CompassService:
         )
 
     async def _get_access(self, request):
+        """Return the access of the caller of a request, as a condition for locate(): access with all permissions of this user."""
         return dict(access=tuple(await self.auth_svc.get_permissions(request)))
 
     async def _get_all_abilities(self):
         return 'All-Abilities', 'full set of techniques available', [ability.display for ability in await self.services.get('data_svc').locate('abilities')]
 
     async def _get_adversary_abilities(self, request_body, access):
+        """Return what a layer shows of one adversary.
+
+        :param request_body: JSON of the request, with the adversary_id
+        :param access: condition with the access of the caller, see _get_access
+        :return: name, description and abilities of the adversary
+        :raises LayerError: if the caller has no such adversary
+        """
         adversaries = await self.rest_svc.display_objects(object_name='adversaries', data=dict(adversary_id=request_body.get('adversary_id'), **access))
         if not adversaries:
             raise LayerError('There is no adversary with this adversary_id.')
@@ -58,6 +71,11 @@ class CompassService:
         return adversary['name'], adversary['description'], adversary['atomic_ordering']
 
     async def generate_layer(self, request):
+        """Answer with a layer for the ATT&CK Navigator that marks the techniques of an adversary or of all abilities.
+
+        :param request: its JSON has the index, adversary or all, and for an adversary the adversary_id
+        :return: JSON of the layer, or an error with status 400 if the request does not say what to show
+        """
         ability_functions = dict(
             adversary=self._get_adversary_abilities,
             all=lambda _, access: self._get_all_abilities()  # for both teams, a layer names only techniques
@@ -110,6 +128,12 @@ class CompassService:
         return adversary_techniques
 
     async def _build_adversary(self, adversary_techniques, access):
+        """Find the abilities for the techniques of a layer.
+
+        :param adversary_techniques: pairs of technique ID and tactic; without a tactic the abilities of every tactic match
+        :param access: condition with the access of the caller, see _get_access
+        :return: the abilities as a list of dictionaries with an id, each one once, and the list of techniques that have no ability
+        """
         atomic_order = []
         unmatched_techniques = []
         for technique_id, tactic in adversary_techniques:
@@ -164,6 +188,7 @@ class CompassService:
 
     @staticmethod
     def _refuse(reason):
+        """Return the answer for a request that cannot be used: status 400, with the reason as its error."""
         return web.json_response(dict(error=reason), status=400)
 
     async def create_adversary_from_layer(self, request):
