@@ -44,11 +44,14 @@ class CompassService:
             )
         )
 
+    async def _get_access(self, request):
+        return dict(access=tuple(await self.auth_svc.get_permissions(request)))
+
     async def _get_all_abilities(self):
         return 'All-Abilities', 'full set of techniques available', [ability.display for ability in await self.services.get('data_svc').locate('abilities')]
 
-    async def _get_adversary_abilities(self, request_body):
-        adversaries = await self.rest_svc.display_objects(object_name='adversaries', data=dict(adversary_id=request_body.get('adversary_id')))
+    async def _get_adversary_abilities(self, request_body, access):
+        adversaries = await self.rest_svc.display_objects(object_name='adversaries', data=dict(adversary_id=request_body.get('adversary_id'), **access))
         if not adversaries:
             raise LayerError('There is no adversary with this adversary_id.')
         adversary = adversaries[0]
@@ -56,12 +59,12 @@ class CompassService:
 
     async def generate_layer(self, request):
         ability_functions = dict(
-            adversary=lambda d: self._get_adversary_abilities(d),
-            all=lambda d: self._get_all_abilities()
+            adversary=self._get_adversary_abilities,
+            all=lambda _, access: self._get_all_abilities()  # for both teams, a layer names only techniques
         )
         try:
             request_body = await self._read_choice(request, [*ability_functions])
-            display_name, description, abilities = await ability_functions[request_body['index']](request_body)
+            display_name, description, abilities = await ability_functions[request_body['index']](request_body, await self._get_access(request))
         except LayerError as e:
             return self._refuse(str(e))
 
@@ -106,15 +109,15 @@ class CompassService:
                 adversary_techniques.add((technique.get('techniqueID'), technique.get('tactic')))
         return adversary_techniques
 
-    async def _build_adversary(self, adversary_techniques):
+    async def _build_adversary(self, adversary_techniques, access):
         atomic_order = []
         unmatched_techniques = []
         for technique_id, tactic in adversary_techniques:
             if tactic:
                 abilities = await self.data_svc.locate('abilities', match=dict(technique_id=technique_id,
-                                                                               tactic=tactic))
+                                                                               tactic=tactic, **access))
             else:
-                abilities = await self.data_svc.locate('abilities', match=dict(technique_id=technique_id))
+                abilities = await self.data_svc.locate('abilities', match=dict(technique_id=technique_id, **access))
 
             if not abilities:
                 unmatched_techniques.append(dict(technique_id=technique_id, tactic=tactic))
@@ -166,7 +169,8 @@ class CompassService:
     async def create_adversary_from_layer(self, request):
         """
         Takes a layer file and generates an adversary that matches the selected tactics and techniques.
-        Adversary will be constructed into a single atomic list of techniques
+        Adversary will be constructed into a single atomic list of techniques. It belongs to the caller's team and has
+        the abilities that this team can use
         :param request:
         :return:
         """
@@ -178,9 +182,10 @@ class CompassService:
             adversary_data = dict(id=str(uuid.uuid4()),
                                   name=request_body.get('name'),
                                   description=request_body.get('description', '') + ' (created by compass)')
+            access = await self._get_access(request)
             adversary_techniques = self._extract_techniques(request_body)
-            adversary_data['atomic_ordering'], unmatched_techniques = await self._build_adversary(adversary_techniques)
-            adversary = await self.rest_svc.persist_adversary(dict(access=[self.rest_svc.Access.RED]), adversary_data)
+            adversary_data['atomic_ordering'], unmatched_techniques = await self._build_adversary(adversary_techniques, access)
+            adversary = await self.rest_svc.persist_adversary(access, adversary_data)
             if adversary:
                 return web.json_response(dict(unmatched_techniques=sorted(unmatched_techniques, key=lambda x: (x['tactic'] or '', x['technique_id'] or '')),
                                               name=request_body.get('name'),
